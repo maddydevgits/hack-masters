@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Spoilage Detection System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'fresh': '#10B981',
+                        'spoiled': '#EF4444',
+                        'uncertain': '#F59E0B'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .status-indicator {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-6">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <h1 class="text-3xl font-bold text-gray-900">🍎 Food Spoilage Detection</h1>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div id="connection-status" class="flex items-center">
+                        <div class="w-3 h-3 rounded-full bg-gray-400 mr-2"></div>
+                        <span class="text-sm text-gray-600">Connecting...</span>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        <span id="last-update">Never</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Status Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- ESP32 Status -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div id="esp32-indicator" class="w-4 h-4 rounded-full bg-gray-400"></div>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-lg font-medium text-gray-900">ESP32</h3>
+                        <p id="esp32-status" class="text-sm text-gray-500">Disconnected</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Camera Status -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div id="camera-indicator" class="w-4 h-4 rounded-full bg-gray-400"></div>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-lg font-medium text-gray-900">Camera</h3>
+                        <p id="camera-status" class="text-sm text-gray-500">Unavailable</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Voice Status -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div id="voice-indicator" class="w-4 h-4 rounded-full bg-gray-400"></div>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-lg font-medium text-gray-900">Voice</h3>
+                        <p id="voice-status" class="text-sm text-gray-500">Disabled</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gas Sensor -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div class="w-4 h-4 rounded-full bg-blue-500"></div>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-lg font-medium text-gray-900">Gas Sensor</h3>
+                        <p id="gas-value" class="text-sm text-gray-500">0</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Analysis Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Camera Feed -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold text-gray-900 mb-4">Live Camera Feed</h2>
+                <div class="relative">
+                    <img id="camera-feed" src="/api/camera/feed" alt="Camera Feed" 
+                         class="w-full h-64 object-cover rounded-lg border">
+                    <div class="absolute top-4 right-4">
+                        <button id="analyze-btn" 
+                                class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                            Analyze Food
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analysis Results -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold text-gray-900 mb-4">Analysis Results</h2>
+                <div id="analysis-results" class="space-y-4">
+                    <div class="text-center text-gray-500 py-8">
+                        Click "Analyze Food" to start detection
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Control Panel -->
+        <div class="mt-8 bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold text-gray-900 mb-4">Control Panel</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- ESP32 Controls -->
+                <div class="space-y-2">
+                    <h3 class="font-medium text-gray-900">ESP32 Controls</h3>
+                    <div class="flex space-x-2">
+                        <button id="connect-esp32" 
+                                class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
+                            Connect
+                        </button>
+                        <button id="disconnect-esp32" 
+                                class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded text-sm">
+                            Disconnect
+                        </button>
+                    </div>
+                </div>
+
+                <!-- LED Controls -->
+                <div class="space-y-2">
+                    <h3 class="font-medium text-gray-900">LED Controls</h3>
+                    <div class="flex space-x-2">
+                        <button id="led-green" 
+                                class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded text-sm">
+                            Green
+                        </button>
+                        <button id="led-red" 
+                                class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded text-sm">
+                            Red
+                        </button>
+                        <button id="led-off" 
+                                class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded text-sm">
+                            Off
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Voice Controls -->
+                <div class="space-y-2">
+                    <h3 class="font-medium text-gray-900">Voice Controls</h3>
+                    <div class="flex space-x-2">
+                        <button id="test-voice" 
+                                class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded text-sm">
+                            Test Voice
+                        </button>
+                        <button id="stop-voice" 
+                                class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded text-sm">
+                            Stop
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detection History -->
+        <div class="mt-8 bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold text-gray-900 mb-4">Detection History</h2>
+            <div id="detection-history" class="space-y-2 max-h-64 overflow-y-auto">
+                <div class="text-center text-gray-500 py-4">
+                    No detection history available
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Global variables
+        let statusUpdateInterval;
+        let historyUpdateInterval;
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeEventListeners();
+            startStatusUpdates();
+            startHistoryUpdates();
+        });
+
+        function initializeEventListeners() {
+            // Analyze button
+            document.getElementById('analyze-btn').addEventListener('click', analyzeFood);
+            
+            // ESP32 controls
+            document.getElementById('connect-esp32').addEventListener('click', connectESP32);
+            document.getElementById('disconnect-esp32').addEventListener('click', disconnectESP32);
+            
+            // LED controls
+            document.getElementById('led-green').addEventListener('click', () => controlLEDs('FRESH'));
+            document.getElementById('led-red').addEventListener('click', () => controlLEDs('SPOILED'));
+            document.getElementById('led-off').addEventListener('click', () => controlLEDs('LEDS_OFF'));
+            
+            // Voice controls
+            document.getElementById('test-voice').addEventListener('click', testVoice);
+            document.getElementById('stop-voice').addEventListener('click', stopVoice);
+        }
+
+        function startStatusUpdates() {
+            statusUpdateInterval = setInterval(updateStatus, 1000);
+            updateStatus(); // Initial update
+        }
+
+        function startHistoryUpdates() {
+            historyUpdateInterval = setInterval(updateHistory, 5000);
+            updateHistory(); // Initial update
+        }
+
+        async function updateStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const status = await response.json();
+                
+                // Update connection indicators
+                updateConnectionIndicator('esp32', status.esp32_connected);
+                updateConnectionIndicator('camera', status.camera_available);
+                updateConnectionIndicator('voice', status.voice_enabled);
+                
+                // Update status text
+                document.getElementById('esp32-status').textContent = 
+                    status.esp32_connected ? 'Connected' : 'Disconnected';
+                document.getElementById('camera-status').textContent = 
+                    status.camera_available ? 'Available' : 'Unavailable';
+                document.getElementById('voice-status').textContent = 
+                    status.voice_enabled ? 'Enabled' : 'Disabled';
+                
+                // Update gas sensor value
+                document.getElementById('gas-value').textContent = status.gas_value;
+                
+                // Update last update time
+                if (status.last_update) {
+                    const updateTime = new Date(status.last_update);
+                    document.getElementById('last-update').textContent = 
+                        updateTime.toLocaleTimeString();
+                }
+                
+            } catch (error) {
+                console.error('Error updating status:', error);
+            }
+        }
+
+        function updateConnectionIndicator(type, connected) {
+            const indicator = document.getElementById(`${type}-indicator`);
+            if (connected) {
+                indicator.className = 'w-4 h-4 rounded-full bg-green-500 status-indicator';
+            } else {
+                indicator.className = 'w-4 h-4 rounded-full bg-red-500';
+            }
+        }
+
+        async function analyzeFood() {
+            const analyzeBtn = document.getElementById('analyze-btn');
+            const resultsDiv = document.getElementById('analysis-results');
+            
+            // Disable button and show loading
+            analyzeBtn.disabled = true;
+            analyzeBtn.textContent = 'Analyzing...';
+            resultsDiv.innerHTML = '<div class="text-center text-blue-500 py-8">Analyzing food...</div>';
+            
+            try {
+                const response = await fetch('/api/analyze', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const results = await response.json();
+                
+                if (results.error) {
+                    resultsDiv.innerHTML = `<div class="text-center text-red-500 py-8">Error: ${results.error}</div>`;
+                } else {
+                    displayAnalysisResults(results);
+                }
+                
+            } catch (error) {
+                resultsDiv.innerHTML = `<div class="text-center text-red-500 py-8">Error: ${error.message}</div>`;
+            } finally {
+                analyzeBtn.disabled = false;
+                analyzeBtn.textContent = 'Analyze Food';
+            }
+        }
+
+        function displayAnalysisResults(results) {
+            const resultsDiv = document.getElementById('analysis-results');
+            
+            const statusColor = results.status === 'FRESH' ? 'fresh' : 
+                               results.status === 'SPOILED' ? 'spoiled' : 'uncertain';
+            
+            resultsDiv.innerHTML = `
+                <div class="space-y-4">
+                    <div class="text-center">
+                        <div class="text-3xl font-bold text-${statusColor}-600 mb-2">
+                            ${results.status}
+                        </div>
+                        <div class="text-lg text-gray-600">
+                            Confidence: ${(results.confidence * 100).toFixed(1)}%
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div class="bg-gray-50 p-3 rounded">
+                            <div class="font-medium text-gray-700">Freshness</div>
+                            <div class="text-green-600 font-bold">${results.freshness_percentage.toFixed(1)}%</div>
+                        </div>
+                        <div class="bg-gray-50 p-3 rounded">
+                            <div class="font-medium text-gray-700">Spoilage</div>
+                            <div class="text-red-600 font-bold">${results.total_spoilage_percentage.toFixed(1)}%</div>
+                        </div>
+                    </div>
+                    
+                    <div class="text-xs text-gray-500">
+                        Analysis completed at ${new Date().toLocaleTimeString()}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function connectESP32() {
+            try {
+                const response = await fetch('/api/esp32/connect', {
+                    method: 'POST'
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert('Successfully connected to ESP32');
+                } else {
+                    alert(`Failed to connect: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function disconnectESP32() {
+            try {
+                const response = await fetch('/api/esp32/disconnect', {
+                    method: 'POST'
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert('Disconnected from ESP32');
+                } else {
+                    alert(`Failed to disconnect: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function controlLEDs(status) {
+            try {
+                const response = await fetch('/api/leds/control', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ status: status })
+                });
+                const result = await response.json();
+                
+                if (!result.success) {
+                    alert(`Failed to control LEDs: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function testVoice() {
+            try {
+                const response = await fetch('/api/voice/alert', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ 
+                        message: 'Voice system test successful!',
+                        priority: 'normal'
+                    })
+                });
+                const result = await response.json();
+                
+                if (!result.success) {
+                    alert(`Failed to send voice alert: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function stopVoice() {
+            try {
+                const response = await fetch('/api/voice/stop', {
+                    method: 'POST'
+                });
+                const result = await response.json();
+                
+                if (!result.success) {
+                    alert(`Failed to stop voice: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function updateHistory() {
+            try {
+                const response = await fetch('/api/history');
+                const history = await response.json();
+                
+                const historyDiv = document.getElementById('detection-history');
+                
+                if (history.length === 0) {
+                    historyDiv.innerHTML = '<div class="text-center text-gray-500 py-4">No detection history available</div>';
+                    return;
+                }
+                
+                historyDiv.innerHTML = history.map(entry => `
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-3 h-3 rounded-full bg-${entry.status === 'FRESH' ? 'green' : entry.status === 'SPOILED' ? 'red' : 'yellow'}-500"></div>
+                            <span class="font-medium">${entry.status}</span>
+                            <span class="text-sm text-gray-500">${(entry.confidence * 100).toFixed(1)}%</span>
+                        </div>
+                        <div class="text-sm text-gray-500">
+                            ${new Date(entry.timestamp).toLocaleTimeString()}
+                        </div>
+                    </div>
+                `).join('');
+                
+            } catch (error) {
+                console.error('Error updating history:', error);
+            }
+        }
+    </script>
+</body>
+</html>
